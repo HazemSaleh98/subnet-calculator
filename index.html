@@ -1,0 +1,613 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Subnet Calculator — IPv4 subnetting and VLSM planner</title>
+<meta name="description" content="IPv4 subnet calculator: network and broadcast addresses, usable host ranges, subnet splitting and VLSM planning.">
+<style>
+  :root{
+    --bg:#0a1120; --panel:#111a2c; --panel-2:#16223a; --line:#22304c;
+    --text:#e8eefb; --muted:#8fa3c0; --accent:#4f8cff; --accent-2:#22d3ee;
+    --ok:#34d399; --warn:#fbbf24; --bad:#f87171;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:radial-gradient(1200px 600px at 15% -10%,#14233d 0%,transparent 60%),var(--bg);
+    color:var(--text);font-family:var(--sans);font-size:15px;line-height:1.5;
+    min-height:100vh;-webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:1180px;margin:0 auto;padding:28px 22px 56px}
+  header.top{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;flex-wrap:wrap;margin-bottom:24px}
+  .brand{display:flex;align-items:center;gap:12px}
+  .logo{width:38px;height:38px;border-radius:10px;background:linear-gradient(145deg,#2f6bff,#22d3ee);display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-weight:700;font-size:13px;color:#06101f;letter-spacing:-.5px}
+  h1{font-size:19px;margin:0;font-weight:650;letter-spacing:-.2px}
+  .sub{color:var(--muted);font-size:13px;margin-top:2px}
+  .hdr-meta{font-family:var(--mono);font-size:12px;color:var(--muted);text-align:right;line-height:1.7}
+  .hdr-meta b{color:var(--text);font-weight:600}
+  .layout{display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);gap:18px;align-items:start}
+  @media (max-width:900px){.layout{grid-template-columns:1fr}}
+  .card{background:linear-gradient(180deg,var(--panel),#0f1829);border:1px solid var(--line);border-radius:14px;padding:18px}
+  .card + .card{margin-top:16px}
+  .card h2{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:0 0 14px;font-weight:600}
+  label.f{display:block;font-size:12px;color:var(--muted);margin-bottom:6px;letter-spacing:.02em}
+  input[type=text],input[type=number],select{
+    width:100%;background:#0c1424;border:1px solid var(--line);color:var(--text);
+    border-radius:9px;padding:10px 12px;font-family:var(--mono);font-size:14px;outline:none;transition:border-color .15s,box-shadow .15s
+  }
+  input[type=text]:focus,input[type=number]:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(79,140,255,.15)}
+  input.invalid{border-color:var(--bad);box-shadow:0 0 0 3px rgba(248,113,113,.12)}
+  .row{display:grid;grid-template-columns:1fr 130px;gap:10px}
+  .row3{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .field{margin-bottom:14px}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+  .chip{font-family:var(--mono);font-size:12px;padding:5px 9px;border-radius:7px;border:1px solid var(--line);background:#0d1626;color:var(--muted);cursor:pointer;transition:.12s}
+  .chip:hover{color:var(--text);border-color:#31456b;background:#111c31}
+  .chip.on{background:rgba(79,140,255,.16);border-color:rgba(79,140,255,.55);color:#cfe0ff}
+  .tabs{display:flex;gap:4px;background:#0c1424;border:1px solid var(--line);border-radius:10px;padding:4px;margin-bottom:16px}
+  .tab{flex:1;text-align:center;padding:8px 10px;border-radius:7px;font-size:13px;color:var(--muted);cursor:pointer;border:0;background:transparent;font-family:inherit;transition:.12s}
+  .tab:hover{color:var(--text)}
+  .tab.on{background:var(--panel-2);color:var(--text);box-shadow:0 1px 0 rgba(255,255,255,.04) inset}
+  .result-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+  .badge{font-family:var(--mono);font-size:11px;padding:4px 9px;border-radius:20px;border:1px solid;letter-spacing:.03em}
+  .badge.private{color:var(--warn);border-color:rgba(251,191,36,.4);background:rgba(251,191,36,.09)}
+  .badge.public{color:var(--accent-2);border-color:rgba(34,211,238,.4);background:rgba(34,211,238,.09)}
+  .badge.special{color:var(--bad);border-color:rgba(248,113,113,.4);background:rgba(248,113,113,.09)}
+  .kv{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);border:1px solid var(--line);border-radius:11px;overflow:hidden}
+  @media (max-width:620px){.kv{grid-template-columns:1fr}}
+  .kv .cell{background:#0d1626;padding:12px 14px}
+  .kv .cell .k{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;margin-bottom:5px}
+  .kv .cell .v{font-family:var(--mono);font-size:15px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .kv .cell .v span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .copy{border:0;background:transparent;color:#4a5f83;cursor:pointer;font-size:11px;font-family:var(--mono);padding:2px 4px;border-radius:4px}
+  .copy:hover{color:var(--accent-2);background:rgba(34,211,238,.1)}
+  .binary{margin-top:14px;background:#0a1220;border:1px solid var(--line);border-radius:11px;padding:12px 14px;font-family:var(--mono);font-size:12.5px;color:#9db4d6;overflow-x:auto}
+  .binary .lbl{color:#4a5f83;display:inline-block;width:64px}
+  .binary b{color:var(--accent-2);font-weight:600}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:600;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+  td{padding:9px 10px;border-bottom:1px solid rgba(34,48,76,.6);font-family:var(--mono);font-size:12.5px;white-space:nowrap}
+  tr:last-child td{border-bottom:0}
+  tbody tr:hover{background:rgba(79,140,255,.06)}
+  .tblwrap{max-height:420px;overflow:auto;border:1px solid var(--line);border-radius:11px}
+  .tblwrap::-webkit-scrollbar{width:10px;height:10px}
+  .tblwrap::-webkit-scrollbar-thumb{background:#22304c;border-radius:8px}
+  .btn{border:1px solid var(--line);background:#13203a;color:var(--text);border-radius:9px;padding:9px 14px;font-size:13px;font-family:inherit;cursor:pointer;transition:.12s}
+  .btn:hover{border-color:#33507f;background:#16264a}
+  .btn.primary{background:linear-gradient(180deg,#3f7cf5,#2f63d8);border-color:#3f7cf5;color:#fff}
+  .btn.primary:hover{filter:brightness(1.07)}
+  .btn.sm{padding:6px 10px;font-size:12px}
+  .hint{color:var(--muted);font-size:12px;margin-top:10px;line-height:1.6}
+  .err{color:var(--bad);font-size:12.5px;margin-top:8px;font-family:var(--mono)}
+  .vlsm-row{display:grid;grid-template-columns:1fr 92px 32px;gap:8px;margin-bottom:8px}
+  .vlsm-row input{font-family:var(--sans);font-size:13px}
+  .vlsm-row input[type=number]{font-family:var(--mono)}
+  .icon-btn{border:1px solid var(--line);background:#0d1626;color:#5f7699;border-radius:8px;cursor:pointer;font-size:15px;line-height:1}
+  .icon-btn:hover{color:var(--bad);border-color:rgba(248,113,113,.4)}
+  footer{margin-top:34px;padding-top:18px;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;color:#5f7699;font-size:12px}
+  .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(20px);background:#16264a;border:1px solid #33507f;color:var(--text);padding:9px 16px;border-radius:9px;font-size:13px;opacity:0;transition:.2s;pointer-events:none}
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  .hidden{display:none!important}
+  .plan-note{font-size:12.5px;color:var(--muted);margin:12px 0 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <div class="logo">/24</div>
+      <div>
+        <h1>Subnet Calculator</h1>
+        <div class="sub">IPv4 subnetting, subnet splitting and VLSM planning — runs entirely in the browser</div>
+      </div>
+    </div>
+    <div class="hdr-meta">
+      <div>RFC 1918 aware · /31 and /32 handled</div>
+      <div>no server calls, no logging</div>
+    </div>
+  </header>
+
+  <div class="layout">
+    <!-- INPUT -->
+    <div>
+      <div class="card">
+        <div class="tabs" role="tablist">
+          <button class="tab on" data-tab="calc" role="tab">Calculate</button>
+          <button class="tab" data-tab="split" role="tab">Split</button>
+          <button class="tab" data-tab="vlsm" role="tab">VLSM plan</button>
+        </div>
+
+        <div id="tab-calc">
+          <div class="field">
+            <label class="f" for="ip">IPv4 address or network</label>
+            <input type="text" id="ip" value="192.168.10.37" spellcheck="false" autocomplete="off">
+          </div>
+          <div class="field">
+            <label class="f" for="prefix">Prefix length</label>
+            <div class="row">
+              <input type="range" id="prefixRange" min="0" max="32" value="24" style="width:100%">
+              <input type="number" id="prefix" min="0" max="32" value="24">
+            </div>
+            <div class="chips" id="chips"></div>
+          </div>
+          <div class="err hidden" id="calcErr"></div>
+        </div>
+
+        <div id="tab-split" class="hidden">
+          <div class="field">
+            <label class="f" for="sNet">Network</label>
+            <div class="row3">
+              <input type="text" id="sNet" value="10.20.0.0" spellcheck="false" autocomplete="off">
+              <input type="number" id="sPrefix" min="0" max="32" value="22" placeholder="/">
+            </div>
+          </div>
+          <div class="field">
+            <label class="f" for="sNewPrefix">New prefix length</label>
+            <select id="sNewPrefix"></select>
+            <div class="hint" id="splitHint"></div>
+          </div>
+          <div class="err hidden" id="splitErr"></div>
+        </div>
+
+        <div id="tab-vlsm" class="hidden">
+          <div class="field">
+            <label class="f">Address block</label>
+            <div class="row3">
+              <input type="text" id="vNet" value="10.30.0.0" spellcheck="false" autocomplete="off">
+              <input type="number" id="vPrefix" min="0" max="32" value="24" placeholder="/">
+            </div>
+          </div>
+          <div class="field">
+            <label class="f">Subnet requirements (hosts per subnet)</label>
+            <div id="vlsmRows"></div>
+            <button class="btn sm" id="addRow" type="button">+ Add subnet</button>
+          </div>
+          <div class="err hidden" id="vlsmErr"></div>
+          <button class="btn primary" id="planVlsm" type="button" style="width:100%;margin-top:6px">Build plan</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- OUTPUT -->
+    <div>
+      <div class="card" id="outCalc">
+        <div class="result-head">
+          <h2 style="margin:0">Result</h2>
+          <div id="scopeBadge"></div>
+        </div>
+        <div class="kv" id="kv"></div>
+        <div class="binary" id="binary"></div>
+        <p class="plan-note" id="calcNote"></p>
+      </div>
+
+      <div class="card hidden" id="outSplit">
+        <div class="result-head">
+          <h2 style="margin:0">Subnets</h2>
+          <button class="btn sm" id="csvSplit" type="button">Download CSV</button>
+        </div>
+        <div class="tblwrap"><table id="splitTable"><thead><tr><th>#</th><th>Network</th><th>Prefix</th><th>Mask</th><th>Broadcast</th><th>Host range</th><th>Usable</th></tr></thead><tbody></tbody></table></div>
+        <p class="plan-note" id="splitNote"></p>
+      </div>
+
+      <div class="card hidden" id="outVlsm">
+        <div class="result-head">
+          <h2 style="margin:0">Allocation</h2>
+          <button class="btn sm" id="csvVlsm" type="button">Download CSV</button>
+        </div>
+        <div class="tblwrap"><table id="vlsmTable"><thead><tr><th>Subnet</th><th>Network</th><th>Prefix</th><th>Mask</th><th>Host range</th><th>Broadcast</th><th>Requested</th><th>Usable</th></tr></thead><tbody></tbody></table></div>
+        <p class="plan-note" id="vlsmNote"></p>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <div>Subnet Calculator · built for network planning work</div>
+    <div>© Hazem Saleh</div>
+  </footer>
+</div>
+<div class="toast" id="toast">Copied</div>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ---------- IPv4 helpers ---------- */
+  function parseIp(str){
+    if(!str) return null;
+    var s = String(str).trim();
+    var parts = s.split(".");
+    if(parts.length !== 4) return null;
+    var n = 0;
+    for(var i=0;i<4;i++){
+      var p = parts[i];
+      if(p === "" || !/^\d{1,3}$/.test(p)) return null;
+      var v = parseInt(p,10);
+      if(v > 255) return null;
+      n = (n * 256) + v;
+    }
+    return n >>> 0;
+  }
+  function ipStr(n){
+    n = n >>> 0;
+    return [(n>>>24)&255,(n>>>16)&255,(n>>>8)&255,n&255].join(".");
+  }
+  function maskOf(prefix){
+    if(prefix <= 0) return 0;
+    if(prefix >= 32) return 0xFFFFFFFF;
+    return (0xFFFFFFFF << (32 - prefix)) >>> 0;
+  }
+  function wildcardOf(prefix){ return (~maskOf(prefix)) >>> 0; }
+  function networkOf(ip,prefix){ return (ip & maskOf(prefix)) >>> 0; }
+  function broadcastOf(ip,prefix){ return (networkOf(ip,prefix) | wildcardOf(prefix)) >>> 0; }
+  function usableOf(prefix){
+    if(prefix >= 31) return prefix === 32 ? 1 : 2; // /32 single host, /31 point-to-point pair
+    return Math.pow(2, 32 - prefix) - 2;
+  }
+  function blockSize(prefix){ return prefix >= 32 ? 1 : Math.pow(2, 32 - prefix); }
+  function toBinary(n,group){
+    var b = (n>>>0).toString(2).padStart(32,"0");
+    return group ? b.match(/.{8}/g).join(".") : b;
+  }
+  function scopeOf(ip){
+    var a = (ip>>>24)&255, b = (ip>>>16)&255;
+    if(a === 10) return {label:"Private (RFC 1918)", cls:"private"};
+    if(a === 172 && b >= 16 && b <= 31) return {label:"Private (RFC 1918)", cls:"private"};
+    if(a === 192 && b === 168) return {label:"Private (RFC 1918)", cls:"private"};
+    if(a === 127) return {label:"Loopback", cls:"special"};
+    if(a === 169 && b === 254) return {label:"Link-local (APIPA)", cls:"special"};
+    if(a === 100 && b >= 64 && b <= 127) return {label:"Carrier-grade NAT", cls:"special"};
+    if(a >= 224 && a <= 239) return {label:"Multicast", cls:"special"};
+    if(a >= 240) return {label:"Reserved", cls:"special"};
+    if(a === 0) return {label:"This network", cls:"special"};
+    return {label:"Public", cls:"public"};
+  }
+  function classOf(ip){
+    var a = (ip>>>24)&255;
+    if(a < 128) return "A";
+    if(a < 192) return "B";
+    if(a < 224) return "C";
+    if(a < 240) return "D (multicast)";
+    return "E (reserved)";
+  }
+
+  /* ---------- shared UI ---------- */
+  var toast = document.getElementById("toast"), toastT;
+  function say(msg){
+    toast.textContent = msg;
+    toast.classList.add("show");
+    clearTimeout(toastT);
+    toastT = setTimeout(function(){ toast.classList.remove("show"); }, 1400);
+  }
+  function copyText(text){
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(function(){ say("Copied " + text); }, function(){ say("Copy blocked by browser"); });
+    } else {
+      var ta = document.createElement("textarea");
+      ta.value = text; document.body.appendChild(ta); ta.select();
+      try{ document.execCommand("copy"); say("Copied " + text); }catch(e){ say("Copy failed"); }
+      document.body.removeChild(ta);
+    }
+  }
+  function cell(k,v,copyable){
+    var d = document.createElement("div");
+    d.className = "cell";
+    var kk = document.createElement("div"); kk.className = "k"; kk.textContent = k;
+    var vv = document.createElement("div"); vv.className = "v";
+    var sp = document.createElement("span"); sp.textContent = v; vv.appendChild(sp);
+    if(copyable !== false){
+      var b = document.createElement("button");
+      b.className = "copy"; b.type = "button"; b.textContent = "copy";
+      b.addEventListener("click", function(){ copyText(v); });
+      vv.appendChild(b);
+    }
+    d.appendChild(kk); d.appendChild(vv);
+    return d;
+  }
+  function showErr(el,msg){
+    if(!msg){ el.classList.add("hidden"); el.textContent = ""; return; }
+    el.textContent = msg; el.classList.remove("hidden");
+  }
+
+  /* ---------- tabs ---------- */
+  var tabs = document.querySelectorAll(".tab");
+  var panels = {calc:document.getElementById("tab-calc"), split:document.getElementById("tab-split"), vlsm:document.getElementById("tab-vlsm")};
+  var outs = {calc:document.getElementById("outCalc"), split:document.getElementById("outSplit"), vlsm:document.getElementById("outVlsm")};
+  var active = "calc";
+  tabs.forEach(function(t){
+    t.addEventListener("click", function(){
+      active = t.getAttribute("data-tab");
+      tabs.forEach(function(x){ x.classList.toggle("on", x === t); });
+      Object.keys(panels).forEach(function(k){
+        panels[k].classList.toggle("hidden", k !== active);
+        outs[k].classList.toggle("hidden", k !== active);
+      });
+      if(active === "calc") renderCalc();
+      if(active === "split") renderSplit();
+    });
+  });
+
+  /* ---------- calculate ---------- */
+  var ipEl = document.getElementById("ip"),
+      prefixEl = document.getElementById("prefix"),
+      rangeEl = document.getElementById("prefixRange"),
+      chipsEl = document.getElementById("chips"),
+      kvEl = document.getElementById("kv"),
+      binEl = document.getElementById("binary"),
+      badgeEl = document.getElementById("scopeBadge"),
+      calcErr = document.getElementById("calcErr"),
+      calcNote = document.getElementById("calcNote");
+
+  [8,16,20,22,24,25,26,27,28,29,30].forEach(function(p){
+    var c = document.createElement("button");
+    c.className = "chip"; c.type = "button"; c.textContent = "/" + p;
+    c.addEventListener("click", function(){ setPrefix(p); });
+    c.setAttribute("data-p", p);
+    chipsEl.appendChild(c);
+  });
+  function setPrefix(p){
+    p = Math.max(0, Math.min(32, p|0));
+    prefixEl.value = p; rangeEl.value = p; renderCalc();
+  }
+  rangeEl.addEventListener("input", function(){ setPrefix(parseInt(rangeEl.value,10)); });
+  prefixEl.addEventListener("input", function(){ setPrefix(parseInt(prefixEl.value,10) || 0); });
+  ipEl.addEventListener("input", renderCalc);
+
+  function renderCalc(){
+    var raw = ipEl.value.trim();
+    var ip = parseIp(raw);
+    var prefix = Math.max(0, Math.min(32, parseInt(prefixEl.value,10) || 0));
+    ipEl.classList.toggle("invalid", !!raw && ip === null);
+    chipsEl.querySelectorAll(".chip").forEach(function(c){
+      c.classList.toggle("on", parseInt(c.getAttribute("data-p"),10) === prefix);
+    });
+    if(ip === null){
+      showErr(calcErr, raw ? "Not a valid IPv4 address — use four octets, 0-255." : "");
+      kvEl.innerHTML = ""; binEl.innerHTML = ""; badgeEl.innerHTML = ""; calcNote.textContent = "";
+      return;
+    }
+    showErr(calcErr, "");
+    var net = networkOf(ip, prefix), bc = broadcastOf(ip, prefix), mask = maskOf(prefix);
+    var usable = usableOf(prefix);
+    var firstHost, lastHost;
+    if(prefix === 32){ firstHost = lastHost = ip; }
+    else if(prefix === 31){ firstHost = net; lastHost = bc; }
+    else { firstHost = (net + 1) >>> 0; lastHost = (bc - 1) >>> 0; }
+
+    var scope = scopeOf(ip);
+    badgeEl.innerHTML = "";
+    var b = document.createElement("span");
+    b.className = "badge " + scope.cls;
+    b.textContent = scope.label;
+    badgeEl.appendChild(b);
+
+    kvEl.innerHTML = "";
+    var rows = [
+      ["Network address", ipStr(net) + "/" + prefix],
+      ["Broadcast address", prefix >= 31 ? "none (/31, /32)" : ipStr(bc)],
+      ["Subnet mask", ipStr(mask)],
+      ["Wildcard mask", ipStr(wildcardOf(prefix))],
+      ["First usable host", prefix >= 31 ? ipStr(net) : ipStr(firstHost)],
+      ["Last usable host", prefix >= 31 ? ipStr(bc) : ipStr(lastHost)],
+      ["Usable hosts", usable.toLocaleString("en-US")],
+      ["Total addresses", blockSize(prefix).toLocaleString("en-US")],
+      ["Host bits / network bits", (32 - prefix) + " / " + prefix],
+      ["Address class", classOf(ip)],
+      ["Host address in block", "#" + ((ip - net) >>> 0).toLocaleString("en-US")]
+    ];
+    rows.forEach(function(r){ kvEl.appendChild(cell(r[0], r[1], r[1].indexOf("none") !== 0)); });
+
+    binEl.innerHTML =
+      '<div><span class="lbl">address</span>' + highlight(toBinary(ip,true), prefix) + '</div>' +
+      '<div><span class="lbl">mask</span>' + toBinary(mask,true) + '</div>' +
+      '<div><span class="lbl">network</span>' + highlight(toBinary(net,true), prefix) + '</div>';
+
+    var notes = [];
+    if(prefix === 31) notes.push("/31 is a point-to-point link: both addresses are usable (RFC 3021).");
+    if(prefix === 32) notes.push("/32 is a single host route.");
+    if(prefix === 0) notes.push("/0 covers the entire IPv4 space.");
+    if(ip !== net) notes.push("The address " + ipStr(ip) + " is a host inside this block; the network address is " + ipStr(net) + ".");
+    calcNote.textContent = notes.join(" ");
+  }
+  function highlight(binWithDots, prefix){
+    var plain = binWithDots.replace(/\./g,"");
+    var out = "";
+    for(var i=0;i<32;i++){
+      if(i === prefix) out += "|";
+      out += plain[i];
+      if((i+1) % 8 === 0 && i !== 31) out += ".";
+    }
+    var netPart = out.substring(0, out.indexOf("|") === -1 ? out.length : out.indexOf("|"));
+    var hostPart = out.indexOf("|") === -1 ? "" : out.substring(out.indexOf("|"));
+    return netPart + (hostPart ? "<b>" + hostPart.replace("|","|") + "</b>" : "");
+  }
+
+  /* ---------- split ---------- */
+  var sNet = document.getElementById("sNet"), sPrefix = document.getElementById("sPrefix"),
+      sNewPrefix = document.getElementById("sNewPrefix"), splitErr = document.getElementById("splitErr"),
+      splitBody = document.querySelector("#splitTable tbody"), splitNote = document.getElementById("splitNote"),
+      splitHint = document.getElementById("splitHint");
+  var splitRows = [];
+
+  function fillSplitPrefixes(){
+    var base = parseInt(sPrefix.value,10);
+    if(isNaN(base)) base = 24;
+    var cur = parseInt(sNewPrefix.value,10);
+    sNewPrefix.innerHTML = "";
+    for(var p = Math.min(32, base + 1); p <= 32; p++){
+      var o = document.createElement("option");
+      o.value = p; o.textContent = "/" + p + "  →  " + Math.pow(2, p - base) + " subnets";
+      sNewPrefix.appendChild(o);
+    }
+    if(!isNaN(cur)) sNewPrefix.value = Math.max(Math.min(32, base + 1), Math.min(32, cur));
+    splitHint.textContent = "Subnets are equal size. Each one has " + (Math.pow(2,32-parseInt(sNewPrefix.value||base+1,10))-2) + " usable hosts.";
+  }
+  [sNet, sPrefix].forEach(function(el){ el.addEventListener("input", function(){ fillSplitPrefixes(); renderSplit(); }); });
+  sNewPrefix.addEventListener("change", function(){ fillSplitPrefixes(); renderSplit(); });
+
+  function renderSplit(){
+    if(active !== "split") return;
+    var baseIp = parseIp(sNet.value), base = parseInt(sPrefix.value,10);
+    sNet.classList.toggle("invalid", !!sNet.value.trim() && baseIp === null);
+    splitRows = [];
+    if(baseIp === null || isNaN(base)){ showErr(splitErr, "Enter a valid network address and prefix."); splitBody.innerHTML=""; splitNote.textContent=""; return; }
+    if(base < 0 || base > 32){ showErr(splitErr, "Prefix must be 0-32."); return; }
+    showErr(splitErr, "");
+    var newPrefix = parseInt(sNewPrefix.value,10);
+    if(isNaN(newPrefix) || newPrefix <= base){ showErr(splitErr, "New prefix must be longer than the base prefix."); return; }
+    var count = Math.pow(2, newPrefix - base);
+    var net = networkOf(baseIp, base);
+    var size = blockSize(newPrefix);
+    var limit = Math.min(count, 256);
+    for(var i=0;i<limit;i++){
+      var n = (net + i * size) >>> 0;
+      var bc = (n + size - 1) >>> 0;
+      splitRows.push({
+        index: i + 1,
+        network: ipStr(n),
+        prefix: newPrefix,
+        mask: ipStr(maskOf(newPrefix)),
+        broadcast: ipStr(bc),
+        range: newPrefix >= 31 ? ipStr(n) + " – " + ipStr(bc) : ipStr((n+1)>>>0) + " – " + ipStr((bc-1)>>>0),
+        usable: usableOf(newPrefix)
+      });
+    }
+    splitBody.innerHTML = splitRows.map(function(r){
+      return "<tr><td>" + r.index + "</td><td>" + r.network + "</td><td>/" + r.prefix + "</td><td>" + r.mask +
+        "</td><td>" + r.broadcast + "</td><td>" + r.range + "</td><td>" + r.usable.toLocaleString("en-US") + "</td></tr>";
+    }).join("");
+    splitNote.textContent = count > limit
+      ? "Showing the first " + limit + " of " + count.toLocaleString("en-US") + " subnets. Download the CSV for the full list."
+      : count.toLocaleString("en-US") + " subnets of /" + newPrefix + " inside " + ipStr(net) + "/" + base + ".";
+  }
+
+  /* ---------- VLSM ---------- */
+  var vNet = document.getElementById("vNet"), vPrefix = document.getElementById("vPrefix"),
+      vlsmRows = document.getElementById("vlsmRows"), vlsmBody = document.querySelector("#vlsmTable tbody"),
+      vlsmErr = document.getElementById("vlsmErr"), vlsmNote = document.getElementById("vlsmNote"),
+      planBtn = document.getElementById("planVlsm");
+  var vlsmResult = [];
+  var seed = [
+    {name:"Users LAN", hosts:120},
+    {name:"Voice", hosts:60},
+    {name:"Management", hosts:14},
+    {name:"Point-to-point WAN", hosts:2}
+  ];
+
+  function addRow(name, hosts){
+    var row = document.createElement("div");
+    row.className = "vlsm-row";
+    var n = document.createElement("input"); n.type = "text"; n.value = name || ""; n.placeholder = "Subnet name";
+    var h = document.createElement("input"); h.type = "number"; h.min = "1"; h.max = "65534"; h.value = hosts || 10;
+    var x = document.createElement("button"); x.type = "button"; x.className = "icon-btn"; x.textContent = "×"; x.title = "Remove";
+    x.addEventListener("click", function(){ row.remove(); });
+    row.appendChild(n); row.appendChild(h); row.appendChild(x);
+    vlsmRows.appendChild(row);
+  }
+  seed.forEach(function(s){ addRow(s.name, s.hosts); });
+  document.getElementById("addRow").addEventListener("click", function(){ addRow("", 10); });
+
+  function nextPow2(n){ var p = 1; while(p < n) p *= 2; return p; }
+
+  planBtn.addEventListener("click", function(){
+    var baseIp = parseIp(vNet.value), base = parseInt(vPrefix.value,10);
+    vNet.classList.toggle("invalid", !!vNet.value.trim() && baseIp === null);
+    vlsmResult = [];
+    if(baseIp === null || isNaN(base)){ showErr(vlsmErr, "Enter a valid address block and prefix."); vlsmBody.innerHTML=""; vlsmNote.textContent=""; return; }
+    var reqs = [];
+    vlsmRows.querySelectorAll(".vlsm-row").forEach(function(r){
+      var n = r.querySelectorAll("input")[0].value.trim();
+      var h = parseInt(r.querySelectorAll("input")[1].value,10);
+      if(!n && !h) return;
+      reqs.push({name:n || "Subnet", hosts: isNaN(h) ? 0 : h});
+    });
+    if(!reqs.length){ showErr(vlsmErr, "Add at least one subnet requirement."); return; }
+    var bad = reqs.filter(function(r){ return r.hosts < 1 || r.hosts > 65534; });
+    if(bad.length){ showErr(vlsmErr, "Host counts must be between 1 and 65534."); return; }
+    showErr(vlsmErr, "");
+
+    reqs.sort(function(a,b){ return b.hosts - a.hosts; });
+    var net = networkOf(baseIp, base);
+    var end = (net + blockSize(base) - 1) >>> 0;
+    var cursor = net;
+    var out = [];
+    var failed = null;
+
+    reqs.forEach(function(r){
+      var need = r.hosts + 2;
+      var size = nextPow2(need);
+      var bits = Math.round(Math.log2(size));
+      var prefix = 32 - bits;
+      if(prefix < base){ failed = {req:r, why:"needs a /" + prefix + " but the block is /" + base}; return; }
+      var aligned = (cursor + size - 1) & ~(size - 1);
+      aligned = aligned >>> 0;
+      if((aligned + size - 1) >>> 0 > end){
+        failed = {req:r, why:"does not fit in the remaining space of " + ipStr(net) + "/" + base};
+        return;
+      }
+      var bc = (aligned + size - 1) >>> 0;
+      out.push({
+        name: r.name, requested: r.hosts, network: ipStr(aligned), prefix: prefix,
+        mask: ipStr(maskOf(prefix)), broadcast: ipStr(bc),
+        range: prefix >= 31 ? ipStr(aligned) + " – " + ipStr(bc) : ipStr((aligned+1)>>>0) + " – " + ipStr((bc-1)>>>0),
+        usable: usableOf(prefix), size: size
+      });
+      cursor = (bc + 1) >>> 0;
+    });
+
+    if(failed){
+      showErr(vlsmErr, "Cannot allocate \"" + failed.req.name + "\" (" + failed.req.hosts + " hosts): it " + failed.why + ".");
+    }
+    vlsmResult = out;
+    vlsmBody.innerHTML = out.map(function(r){
+      return "<tr><td>" + escapeHtml(r.name) + "</td><td>" + r.network + "</td><td>/" + r.prefix + "</td><td>" + r.mask +
+        "</td><td>" + r.range + "</td><td>" + r.broadcast + "</td><td>" + r.requested + "</td><td>" + r.usable.toLocaleString("en-US") + "</td></tr>";
+    }).join("");
+    var used = out.reduce(function(a,r){ return a + r.size; }, 0);
+    var total = blockSize(base);
+    var pct = total ? Math.round(used / total * 1000) / 10 : 0;
+    vlsmNote.textContent = out.length + " subnets allocated from " + ipStr(net) + "/" + base +
+      " — " + used.toLocaleString("en-US") + " of " + total.toLocaleString("en-US") + " addresses used (" + pct + "%), " +
+      (total - used).toLocaleString("en-US") + " left for growth. Largest requirement first, each subnet aligned to its block size.";
+  });
+
+  function escapeHtml(s){ return String(s).replace(/[&<>"]/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
+
+  /* ---------- CSV ---------- */
+  function download(name, rows){
+    var blob = new Blob([rows.join("\n")], {type:"text/csv;charset=utf-8"});
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(function(){ URL.revokeObjectURL(a.href); }, 2000);
+    say("Downloaded " + name);
+  }
+  document.getElementById("csvSplit").addEventListener("click", function(){
+    if(!splitRows.length) return say("Nothing to export");
+    var rows = ["#,network,prefix,mask,broadcast,first_host,last_host,usable"];
+    splitRows.forEach(function(r){
+      var parts = r.range.split(" – ");
+      rows.push([r.index, r.network, r.prefix, r.mask, r.broadcast, parts[0], parts[1] || parts[0], r.usable].join(","));
+    });
+    download("subnets.csv", rows);
+  });
+  document.getElementById("csvVlsm").addEventListener("click", function(){
+    if(!vlsmResult.length) return say("Nothing to export");
+    var rows = ["subnet,network,prefix,mask,first_host,last_host,broadcast,requested,usable"];
+    vlsmResult.forEach(function(r){
+      var parts = r.range.split(" – ");
+      rows.push([JSON.stringify(r.name), r.network, r.prefix, r.mask, parts[0], parts[1] || parts[0], r.broadcast, r.requested, r.usable].join(","));
+    });
+    download("vlsm-plan.csv", rows);
+  });
+
+  /* ---------- boot ---------- */
+  fillSplitPrefixes();
+  renderCalc();
+  renderSplit();
+})();
+</script>
+</body>
+</html>
