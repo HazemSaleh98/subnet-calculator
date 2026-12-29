@@ -604,6 +604,11 @@
   });
 
   /* ---------- boot ---------- */
+  var deepLink = (location.hash || "").replace("#", "");
+  if(deepLink && panels[deepLink]){
+    var target = document.querySelector('.tab[data-tab="' + deepLink + '"]');
+    if(target) target.click();
+  }
   fillSplitPrefixes();
   renderCalc();
   renderSplit();
